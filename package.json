@@ -55,7 +55,8 @@
     "logo": "./cinatra/logo.svg",
     "sdkAbiRange": "^2",
     "requestedHostPorts": ["nango"],
-    "dependencies": []
+    "dependencies": [],
+    "mcpPrimitivePrefixes": []
   },
   "scripts": {
     "test": "vitest",
