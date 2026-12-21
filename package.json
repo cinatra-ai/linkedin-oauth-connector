@@ -56,7 +56,8 @@
     "sdkAbiRange": "^2",
     "requestedHostPorts": ["nango"],
     "dependencies": [],
-    "mcpPrimitivePrefixes": []
+    "mcpPrimitivePrefixes": [],
+    "uiSurface": "bundled-react"
   },
   "scripts": {
     "test": "vitest",
