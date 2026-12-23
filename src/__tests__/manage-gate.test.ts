@@ -1,77 +1,97 @@
 /**
- * Security proof: saveLinkedInOAuthConnectionAction calls
- * requireExtensionAction(PACKAGE_NAME, "manage") as its FIRST executable
- * statement. It writes the workspace-wide LinkedIn OAuth credentials, so an
- * unprivileged caller must not be able to overwrite them.
+ * Security proof, by behaviour: saving the LinkedIn app credentials runs behind
+ * the host's manage guard.
+ *
+ * This is a server action: the setup form calls the export of `../actions`
+ * directly, so the export is what the test calls. The guard and the credential
+ * store are the REAL accessors of the extension SDK with a recording host bound
+ * to their slots, so a local function of the same name does not satisfy the
+ * proof:
+ *   - the guard denies: the action rejects with the guard's error and the guard
+ *     call is the only recorded call (so the guard also comes first and is
+ *     awaited);
+ *   - no guard is bound: the action rejects and nothing is called;
+ *   - the guard allows: it was asked for "manage" on this package, once and
+ *     first, and the write IS reached (so the two denials prove something).
  *
  * Where it runs: this repository's own CI skips its tests (it declares host
  * packages as optional peers), and the host's extension suites run them at the
  * commit the host pins.
  */
-import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  _resetExtensionActionGuardForTests,
+  _resetExtensionConnectorConfigStoreForTests,
+  setExtensionActionGuard,
+  setExtensionConnectorConfigStore,
+} from "@cinatra-ai/sdk-extensions";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-/** This package's own `src/`, relative to this test file. */
-const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
+import { saveLinkedInOAuthConnectionAction } from "../actions";
 
-function extractFunctionBody(source: string, fnName: string): string {
-  const marker = `export async function ${fnName}`;
-  const start = source.indexOf(marker);
-  if (start === -1) throw new Error(`fn ${fnName} not found`);
-  let i = source.indexOf("{", start);
-  const bodyStart = i;
-  let depth = 0;
-  for (; i < source.length; i++) {
-    if (source[i] === "{") depth++;
-    else if (source[i] === "}") {
-      depth--;
-      if (depth === 0) break;
-    }
-  }
-  // strip the wrapping braces → just the statements between them
-  return source.slice(bodyStart + 1, i);
+const PACKAGE_NAME = "@cinatra-ai/linkedin-oauth-connector";
+const DENIED = "denied by the host guard";
+
+/** Every call on a host port, in order. */
+const calls: Array<{ port: string; args: unknown[] }> = [];
+
+function bindGuard(answer: "allows" | "denies") {
+  setExtensionActionGuard(async (...args) => {
+    calls.push({ port: "guard", args });
+    // Settles on a later tick, so an action that does not await it goes on.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (answer === "denies") throw new Error(DENIED);
+  });
 }
 
-/**
- * Return the body with leading whitespace + line/block comments stripped, so the
- * remainder begins at the first EXECUTABLE statement. Asserting against THIS
- * (not merely the first `await`) closes the hole where a synchronous statement
- * (e.g. a getLinkedInDeps() read or a credential write) is slipped in before the
- * gate — which would still pass a first-`await` check.
- */
-function firstExecutableStatement(body: string): string {
-  let s = body;
-  for (;;) {
-    const before = s;
-    s = s.replace(/^\s+/, "");
-    if (s.startsWith("//")) {
-      const nl = s.indexOf("\n");
-      s = nl === -1 ? "" : s.slice(nl + 1);
-    } else if (s.startsWith("/*")) {
-      const end = s.indexOf("*/");
-      s = end === -1 ? "" : s.slice(end + 2);
-    }
-    if (s === before) break;
-  }
-  return s;
+function credentials(): FormData {
+  const formData = new FormData();
+  formData.set("clientId", "id");
+  formData.set("clientSecret", "secret");
+  return formData;
 }
 
-const SOURCE = readFileSync(
-  join(SRC, "actions.ts"),
-  "utf-8",
-);
-const GATE = `requireExtensionAction(PACKAGE_NAME, "manage")`;
+beforeEach(() => {
+  calls.length = 0;
+  _resetExtensionActionGuardForTests();
+  setExtensionConnectorConfigStore({
+    get: (packageId, key, fallback) => {
+      calls.push({ port: "store.get", args: [packageId, key] });
+      return fallback;
+    },
+    set: (...args) => void calls.push({ port: "store.set", args }),
+    delete: (...args) => void calls.push({ port: "store.delete", args }),
+  });
+});
 
-describe("linkedin oauth connection action — extension manage gate", () => {
-  for (const fnName of ["saveLinkedInOAuthConnectionAction"]) {
-    it(`${fnName}: the FIRST executable statement is the requireExtensionAction manage gate`, () => {
-      const body = extractFunctionBody(SOURCE, fnName);
-      // The very first executable statement (after any comments) must be exactly
-      // the awaited manage gate — nothing may run before it. The action gates on
-      // the inlined PACKAGE_NAME constant (= "@cinatra-ai/linkedin-oauth-connector").
-      expect(firstExecutableStatement(body).startsWith(`await ${GATE};`)).toBe(true);
+afterEach(() => {
+  _resetExtensionActionGuardForTests();
+  _resetExtensionConnectorConfigStoreForTests();
+});
+
+describe("saveLinkedInOAuthConnectionAction runs behind the host's manage guard", () => {
+  it("rejects with the guard's error and touches nothing when the guard denies", async () => {
+    bindGuard("denies");
+    await expect(saveLinkedInOAuthConnectionAction(credentials())).rejects.toThrow(DENIED);
+    expect(calls).toEqual([{ port: "guard", args: [PACKAGE_NAME, "manage"] }]);
+  });
+
+  it("fails closed and touches nothing when the host bound no guard", async () => {
+    await expect(saveLinkedInOAuthConnectionAction(credentials())).rejects.toThrow(/guard/);
+    expect(calls).toEqual([]);
+  });
+
+  it("reaches the write once the guard allows manage on this package", async () => {
+    bindGuard("allows");
+    await saveLinkedInOAuthConnectionAction(credentials());
+    expect(calls[0]).toEqual({ port: "guard", args: [PACKAGE_NAME, "manage"] });
+    expect(calls.filter((call) => call.port === "guard")).toHaveLength(1);
+    expect(calls).toContainEqual({
+      port: "store.set",
+      args: [
+        PACKAGE_NAME,
+        "linkedin",
+        expect.objectContaining({ clientId: "id", clientSecret: "secret" }),
+      ],
     });
-  }
+  });
 });
