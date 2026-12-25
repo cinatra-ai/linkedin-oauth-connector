@@ -28,6 +28,7 @@ project's merged pull request and release-tag history.
 
 ## Unreleased
 
+- Changed: `cinatra/logo.svg` is now the LinkedIn [in] mark in LinkedIn blue.
 - fix(setup): remove the extension-rendered connection-status pill (#24)
 - fix: refresh setup page after saving so stored credentials render (#25)
 - chore(manifest): backfill cinatra.sdkAbiRange ^2 (#26)
