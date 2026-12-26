@@ -4,7 +4,7 @@ Configure the LinkedIn app your workspace uses to connect member and organizatio
 
 **Setup.** In the LinkedIn Developer Portal, create a developer application. Copy the Client ID and Client secret, then paste them into the LinkedIn OAuth setup page inside Cinatra. If the redirect URI is already stored in the connector configuration, the setup page displays it with a copy button — register that exact URI in your LinkedIn developer app. Credentials are write-only once saved; the Client secret is never sent to the browser.
 
-**Credential storage.** The connector saves credentials under a shared connector-config key. Saving new credentials preserves connected user accounts, the redirect URI, and other fields already written by the LinkedIn connector — partial saves never wipe connected accounts.
+**Credential storage.** The connector saves credentials under a shared connector-config key. The manifest declares `clientSecret` as secret in the `linkedin` settings row. Saving new credentials preserves connected user accounts, the redirect URI, and other fields already written by the LinkedIn connector — partial saves never wipe connected accounts.
 
 **Required permissions.** The save action is gated by the `manage` permission (org owners, org admins, and platform admins). The setup page itself is accessible to any user with access to the extension dispatch route.
 
