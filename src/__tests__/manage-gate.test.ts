@@ -66,7 +66,12 @@ beforeEach(() => {
   // Recorded with the row the change makes, so the tests see what is stored.
   const update = (key: string, change: (stored: Record<string, unknown>) => Record<string, unknown>) =>
     void calls.push({ port: "settings.update", args: [key, change({})] });
-  register({ capabilities: { resolveProviders: () => [{ impl: { update } }] } } as never);
+  // Asking the host for the service is recorded too: it also comes after the guard.
+  const resolveProviders = (...args: unknown[]) => {
+    calls.push({ port: "capabilities.resolveProviders", args });
+    return [{ impl: { update } }];
+  };
+  register({ capabilities: { resolveProviders } } as never);
 });
 
 afterEach(() => {
