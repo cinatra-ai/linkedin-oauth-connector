@@ -2,10 +2,9 @@
 //
 // The admin credentials half of the LinkedIn connector split
 // (cinatra-ai/linkedin-connector#9). Owns the Client ID / secret form
-// IN-PACKAGE. Persistence + reads go through the SDK's GENERIC connector-config
-// accessor keyed by "linkedin" — the SAME row the host's `@/lib/linkedin-api`
-// reads — so no host runtime package or DI slot is needed (unlike
-// google-oauth-connector, whose credentials also power better-auth sign-in).
+// IN-PACKAGE. The page reads through the SDK's GENERIC connector-config accessor
+// keyed by "linkedin", the row the LinkedIn connector shares. The save action
+// changes that row through the service that `./register` binds.
 //
 // The OAuth client SECRET is write-only: never sent to the client. The form
 // renders the secret field empty + a "saved" indicator; saving a blank secret

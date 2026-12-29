@@ -3,9 +3,9 @@
 // (cinatra-ai/linkedin-connector#9). The operator-facing setup page is OWNED
 // IN-PACKAGE (`./setup-page`) and the save action lives at `./actions`.
 //
-// Persistence uses the SDK's generic connector-config accessor keyed by
-// "linkedin" (the SAME row the host's `@/lib/linkedin-api` reads), so this
-// connector requests NO host ctx ports and carries no `@/` host-internal import.
-// The host needs no per-connector wiring.
+// The settings are in the row "linkedin", which the LinkedIn connector shares.
+// The setup page reads them through the SDK's generic connector-config accessor;
+// the save changes them through the host's settings service, which the server
+// entry (`./register`) binds. No `@/` host-internal import.
 
 export {};
