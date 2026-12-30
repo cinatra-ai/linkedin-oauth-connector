@@ -20,30 +20,20 @@ const h = vi.hoisted(() => {
   return {
     store,
     requireExtensionAction: vi.fn(async () => undefined),
-    getExtensionConnectorConfig: vi.fn(
-      <T,>(_pkg: string, key: string, fallback: T): T =>
-        store.has(key) ? (store.get(key) as T) : fallback,
-    ),
-    setExtensionConnectorConfig: vi.fn((_pkg: string, key: string, value: unknown) => {
+    saved: vi.fn((key: string, value: Record<string, unknown>) => {
       store.set(key, value);
     }),
   };
 });
 
-const {
-  store,
-  requireExtensionAction,
-  getExtensionConnectorConfig,
-  setExtensionConnectorConfig,
-} = h;
+const { store, requireExtensionAction, saved } = h;
 
 vi.mock("@cinatra-ai/sdk-extensions", () => ({
   requireExtensionAction: h.requireExtensionAction,
-  getExtensionConnectorConfig: h.getExtensionConnectorConfig,
-  setExtensionConnectorConfig: h.setExtensionConnectorConfig,
 }));
 
 import { saveLinkedInOAuthConnectionAction } from "../actions";
+import { register } from "../register";
 
 function form(entries: Record<string, string>): FormData {
   const fd = new FormData();
@@ -60,6 +50,9 @@ async function run(fd: FormData) {
 beforeEach(() => {
   vi.clearAllMocks();
   store.clear();
+  const update = (key: string, change: (stored: Record<string, unknown>) => Record<string, unknown>) =>
+    saved(key, change({ ...(store.get(key) as Record<string, unknown> | undefined) }));
+  register({ capabilities: { resolveProviders: () => [{ impl: { update } }] } } as never);
 });
 
 describe("saveLinkedInOAuthConnectionAction", () => {
@@ -69,8 +62,8 @@ describe("saveLinkedInOAuthConnectionAction", () => {
       "@cinatra-ai/linkedin-oauth-connector",
       "manage",
     );
-    expect(setExtensionConnectorConfig).toHaveBeenCalledTimes(1);
-    const [, key, value] = setExtensionConnectorConfig.mock.calls[0]!;
+    expect(saved).toHaveBeenCalledTimes(1);
+    const [key, value] = saved.mock.calls[0]!;
     expect(key).toBe("linkedin");
     expect(value).toMatchObject({ clientId: "id-1", clientSecret: "sec-1" });
   });
@@ -84,7 +77,7 @@ describe("saveLinkedInOAuthConnectionAction", () => {
       accounts: [{ id: "acc-1", name: "Ada" }],
     });
     await run(form({ clientId: "new-id", clientSecret: "new-sec" }));
-    const [, , value] = setExtensionConnectorConfig.mock.calls[0]! as [string, string, Record<string, unknown>];
+    const [, value] = saved.mock.calls[0]!;
     expect(value).toMatchObject({
       clientId: "new-id",
       clientSecret: "new-sec",
@@ -97,7 +90,7 @@ describe("saveLinkedInOAuthConnectionAction", () => {
   it("keeps the stored secret when a blank secret is submitted", async () => {
     store.set("linkedin", { clientId: "id-1", clientSecret: "keep-me" });
     await run(form({ clientId: "id-2", clientSecret: "" }));
-    const [, , value] = setExtensionConnectorConfig.mock.calls[0]! as [string, string, Record<string, unknown>];
+    const [, value] = saved.mock.calls[0]!;
     expect(value.clientSecret).toBe("keep-me");
     expect(value.clientId).toBe("id-2");
   });
@@ -105,21 +98,21 @@ describe("saveLinkedInOAuthConnectionAction", () => {
   it("keeps the stored client id when a blank id is submitted", async () => {
     store.set("linkedin", { clientId: "keep-id", clientSecret: "sec-1" });
     await run(form({ clientId: "", clientSecret: "new-sec" }));
-    const [, , value] = setExtensionConnectorConfig.mock.calls[0]! as [string, string, Record<string, unknown>];
+    const [, value] = saved.mock.calls[0]!;
     expect(value.clientId).toBe("keep-id");
     expect(value.clientSecret).toBe("new-sec");
   });
 
   it("stores organizationPosting true when the Community Management box is ticked", async () => {
     await run(form({ clientId: "cm-id", clientSecret: "cm-sec", organizationPosting: "true" }));
-    const [, , value] = setExtensionConnectorConfig.mock.calls[0]! as [string, string, Record<string, unknown>];
+    const [, value] = saved.mock.calls[0]!;
     expect(value.organizationPosting).toBe(true);
   });
 
   it("stores organizationPosting false when the box is unticked, even when it was on", async () => {
     store.set("linkedin", { clientId: "cm-id", clientSecret: "cm-sec", organizationPosting: true });
     await run(form({ clientId: "", clientSecret: "" }));
-    const [, , value] = setExtensionConnectorConfig.mock.calls[0]! as [string, string, Record<string, unknown>];
+    const [, value] = saved.mock.calls[0]!;
     expect(value.organizationPosting).toBe(false);
     expect(value.clientId).toBe("cm-id");
     expect(value.clientSecret).toBe("cm-sec");
@@ -134,7 +127,7 @@ describe("saveLinkedInOAuthConnectionAction", () => {
       accounts: [{ id: "acc-1", name: "Ada" }],
     });
     await run(form({ clientId: "cm-id", clientSecret: "cm-sec", organizationPosting: "true" }));
-    const [, , value] = setExtensionConnectorConfig.mock.calls[0]! as [string, string, Record<string, unknown>];
+    const [, value] = saved.mock.calls[0]!;
     expect(value).toMatchObject({
       clientId: "cm-id",
       clientSecret: "cm-sec",

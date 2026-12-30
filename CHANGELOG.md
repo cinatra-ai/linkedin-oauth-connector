@@ -3,6 +3,10 @@
 All notable changes to this project are documented here, derived from the
 project's merged pull request and release-tag history.
 
+## Unreleased
+
+- Fixed: a save of the LinkedIn app keeps the settings beside it as they are stored at that moment. This needs a Cinatra version whose settings service has `update`.
+
 ## v0.1.2 — 2026-06-30
 
 - ci: add truthful-attribution-gate in WARN (advisory) mode (#8)

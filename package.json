@@ -12,6 +12,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./register": "./src/register.ts",
     "./setup-page": "./src/setup-page.tsx",
     "./actions": "./src/actions.ts"
   },
@@ -54,7 +55,8 @@
     "displayName": "LinkedIn OAuth",
     "logo": "./cinatra/logo.svg",
     "sdkAbiRange": "^2",
-    "requestedHostPorts": ["nango"],
+    "serverEntry": "./register",
+    "requestedHostPorts": ["nango", "capabilities"],
     "secretSettingsFields": { "linkedin": ["clientSecret"] },
     "dependencies": [],
     "mcpPrimitivePrefixes": [],
